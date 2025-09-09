@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNOMED CT Diagram - HTML/CSS Proof of Concept</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Open Sans', 'Helvetica Neue', sans-serif;
+            background: #f8fafc;
+            padding: 20px;
+        }
+
+        .diagram-container {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .diagram-toolbar {
+            background: #f1f5f9;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 12px 16px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 6px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            background: white;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: #f3f4f6;
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            background: #3b82f6;
+            color: white;
+            border-color: #2563eb;
+        }
+
+        .btn-primary:hover {
+            background: #2563eb;
+        }
+
+        .zoom-controls {
+            margin-left: auto;
+            display: flex;
+            gap: 4px;
+        }
+
+        .diagram-viewport {
+            position: relative;
+            height: 600px;
+            overflow: auto;
+            background: #fefefe;
+        }
+
+        .diagram-canvas {
+            position: relative;
+            width: 1200px;
+            height: 800px;
+            min-height: 600px;
+        }
+
+        /* SNOMED CT Node Styles */
+        .sct-node {
+            position: absolute;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            min-width: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .sct-node:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            z-index: 10;
+        }
+
+        /* Primitive Concept - Single border, light blue */
+        .sct-primitive-concept {
+            background: #dbeafe;
+            border: 2px solid #3b82f6;
+            color: #1e40af;
+        }
+
+        /* Defined Concept - Double border effect, light purple */
+        .sct-defined-concept {
+            background: #e0e7ff;
+            border: 3px solid #6366f1;
+            box-shadow: inset 0 0 0 1px white, 0 1px 3px rgba(0, 0, 0, 0.1);
+            color: #3730a3;
+        }
+
+        /* Attribute - Rounded corners, light yellow */
+        .sct-attribute {
+            background: #fef3c7;
+            border: 2px solid #f59e0b;
+            border-radius: 12px;
+            color: #92400e;
+        }
+
+        /* Property Value - Green */
+        .sct-property-value {
+            background: #d1fae5;
+            border: 2px solid #10b981;
+            color: #065f46;
+        }
+
+        /* Logical Operator Nodes */
+        .sct-operator {
+            background: #f3f4f6;
+            border: 2px solid #6b7280;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #374151;
+        }
+
+        .sct-conjunction {
+            background: #fbbf24;
+            border-color: #f59e0b;
+        }
+
+        .sct-equivalence {
+            background: #34d399;
+            border-color: #10b981;
+        }
+
+        .sct-subsumption {
+            background: #f87171;
+            border-color: #ef4444;
+        }
+
+        /* Node Content */
+        .node-id {
+            font-size: 10px;
+            font-family: 'Courier New', monospace;
+            color: #6b7280;
+            margin-bottom: 2px;
+        }
+
+        .node-term {
+            font-weight: 500;
+            line-height: 1.2;
+        }
+
+        /* Connection Lines */
+        .connections-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .connection-line {
+            stroke: #4b5563;
+            stroke-width: 2;
+            fill: none;
+            marker-end: url(#arrowhead);
+        }
+
+        .connection-isa {
+            marker-end: url(#clear-triangle);
+            stroke-dasharray: none;
+        }
+
+        .connection-attribute {
+            stroke: #6366f1;
+            marker-end: url(#arrowhead);
+        }
+
+        /* Group Boundaries */
+        .attribute-group {
+            position: absolute;
+            border: 2px dashed #9ca3af;
+            border-radius: 8px;
+            background: rgba(249, 250, 251, 0.5);
+            padding: 8px;
+        }
+
+        .group-label {
+            position: absolute;
+            top: -10px;
+            left: 8px;
+            background: white;
+            padding: 2px 6px;
+            font-size: 10px;
+            color: #6b7280;
+            font-weight: 500;
+        }
+
+        /* Collapse/Expand Controls */
+        .collapse-control {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            transition: all 0.2s;
+            z-index: 20;
+        }
+
+        .collapse-control:hover {
+            background: #2563eb;
+            transform: scale(1.1);
+        }
+
+        /* Collapsed State */
+        .collapsed {
+            opacity: 0.6;
+            transform: scale(0.8);
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background: #1f2937;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            max-width: 200px;
+            display: none;
+        }
+
+        .tooltip.show {
+            display: block;
+        }
+
+        .tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #1f2937 transparent transparent transparent;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .diagram-viewport {
+                height: 400px;
+            }
+            
+            .diagram-canvas {
+                width: 800px;
+                height: 600px;
+            }
+            
+            .sct-node {
+                font-size: 11px;
+                padding: 6px 10px;
+                min-width: 100px;
+            }
+        }
+
+        /* Animation for interactions */
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .node-highlight {
+            animation: pulse 1s ease-in-out;
+        }
+
+        /* Demo-specific styles */
+        .demo-info {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 20px;
+        }
+
+        .demo-info h3 {
+            color: #1d4ed8;
+            margin-bottom: 8px;
+        }
+
+        .demo-info p {
+            color: #1e40af;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-info">
+        <h3>SNOMED CT Diagram - Modern HTML/CSS Implementation</h3>
+        <p>This proof of concept demonstrates how SNOMED CT concept diagrams can be implemented using modern HTML/CSS with SVG for connections. Click nodes to navigate, hover for details, and use the toolbar controls.</p>
+    </div>
+
+    <div class="diagram-container">
+        <div class="diagram-toolbar">
+            <button class="btn btn-primary" onclick="fitToScreen()">Fit to Screen</button>
+            <button class="btn" onclick="toggleDetail()">Toggle Detail Level</button>
+            <button class="btn" onclick="exportSVG()">Export SVG</button>
+            <button class="btn" onclick="exportPNG()">Export PNG</button>
+            
+            <div class="zoom-controls">
+                <button class="btn" onclick="zoomOut()">−</button>
+                <span id="zoom-level">100%</span>
+                <button class="btn" onclick="zoomIn()">+</button>
+            </div>
+        </div>
+
+        <div class="diagram-viewport" id="viewport">
+            <div class="diagram-canvas" id="canvas">
+                <!-- SVG Layer for connections -->
+                <svg class="connections-layer" width="1200" height="800">
+                    <defs>
+                        <!-- Standard arrowhead -->
+                        <marker id="arrowhead" markerWidth="10" markerHeight="7" 
+                                refX="10" refY="3.5" orient="auto">
+                            <polygon points="0 0, 10 3.5, 0 7" fill="#4b5563"/>
+                        </marker>
+                        
+                        <!-- Clear triangle for IS-A relationships -->
+                        <marker id="clear-triangle" markerWidth="12" markerHeight="10" 
+                                refX="12" refY="5" orient="auto">
+                            <polygon points="0 0, 12 5, 0 10" 
+                                   fill="white" stroke="#4b5563" stroke-width="1"/>
+                        </marker>
+                    </defs>
+                    
+                    <!-- Root concept to equivalence -->
+                    <path class="connection-line" 
+                          d="M 180 60 L 260 60" />
+                    
+                    <!-- Equivalence to conjunction -->
+                    <path class="connection-line" 
+                          d="M 290 60 L 370 60" />
+                    
+                    <!-- Conjunction to IS-A parent -->
+                    <path class="connection-isa" 
+                          d="M 390 60 L 520 60" />
+                    
+                    <!-- Conjunction to attribute group -->
+                    <path class="connection-line" 
+                          d="M 390 80 L 390 160 L 430 160" />
+                    
+                    <!-- Group to group conjunction -->
+                    <path class="connection-line" 
+                          d="M 470 160 L 520 160" />
+                    
+                    <!-- Group conjunction to attributes -->
+                    <path class="connection-attribute" 
+                          d="M 540 150 L 680 120" />
+                    <path class="connection-line" 
+                          d="M 810 120 L 950 120" />
+                    
+                    <path class="connection-attribute" 
+                          d="M 540 170 L 680 200" />
+                    <path class="connection-line" 
+                          d="M 810 200 L 950 200" />
+                </svg>
+
+                <!-- Root Concept (Myocardial infarction) -->
+                <div class="sct-node sct-primitive-concept" 
+                     style="left: 50px; top: 30px;" 
+                     data-concept-id="22298006"
+                     onclick="navigateToConcept('22298006')"
+                     onmouseover="showTooltip(event, 'Primitive concept representing myocardial infarction')"
+                     onmouseout="hideTooltip()">
+                    <div class="node-id">22298006</div>
+                    <div class="node-term">Myocardial infarction</div>
+                </div>
+
+                <!-- Equivalence Node -->
+                <div class="sct-operator sct-equivalence" 
+                     style="left: 260px; top: 45px;"
+                     title="Equivalence (≡) - Fully defined concept">
+                    ≡
+                </div>
+
+                <!-- Conjunction Node -->
+                <div class="sct-operator sct-conjunction" 
+                     style="left: 370px; top: 45px;"
+                     title="Conjunction (∧) - AND logic">
+                    ∧
+                </div>
+
+                <!-- IS-A Parent (Necrosis) -->
+                <div class="sct-node sct-defined-concept" 
+                     style="left: 520px; top: 30px;"
+                     data-concept-id="6574001"
+                     onclick="navigateToConcept('6574001')"
+                     onmouseover="showTooltip(event, 'Parent concept: Defined concept with sufficient conditions')"
+                     onmouseout="hideTooltip()">
+                    <div class="node-id">6574001</div>
+                    <div class="node-term">Necrosis</div>
+                </div>
+
+                <!-- Attribute Group 1 -->
+                <div class="attribute-group" style="left: 400px; top: 120px; width: 600px; height: 120px;">
+                    <div class="group-label">Role Group 1</div>
+                    
+                    <!-- Group Node -->
+                    <div class="sct-operator" 
+                         style="left: 30px; top: 30px;"
+                         title="Attribute Group">
+                        G
+                    </div>
+                    
+                    <!-- Group Conjunction -->
+                    <div class="sct-operator sct-conjunction" 
+                         style="left: 120px; top: 30px;">
+                        ∧
+                    </div>
+                    
+                    <!-- Finding Site Attribute -->
+                    <div class="sct-node sct-attribute" 
+                         style="left: 280px; top: 0px;"
+                         data-concept-id="363698007"
+                         onclick="navigateToConcept('363698007')"
+                         onmouseover="showTooltip(event, 'Finding site attribute - where the finding occurs')"
+                         onmouseout="hideTooltip()">
+                        <div class="node-id">363698007</div>
+                        <div class="node-term">Finding site</div>
+                    </div>
+                    
+                    <!-- Finding Site Value -->
+                    <div class="sct-node sct-defined-concept" 
+                         style="left: 550px; top: 0px;"
+                         data-concept-id="74281007"
+                         onclick="navigateToConcept('74281007')"
+                         onmouseover="showTooltip(event, 'Myocardium structure - the heart muscle tissue')"
+                         onmouseout="hideTooltip()">
+                        <div class="node-id">74281007</div>
+                        <div class="node-term">Myocardium</div>
+                    </div>
+                    
+                    <!-- Pathological Process Attribute -->
+                    <div class="sct-node sct-attribute" 
+                         style="left: 280px; top: 80px;"
+                         data-concept-id="370135005"
+                         onclick="navigateToConcept('370135005')"
+                         onmouseover="showTooltip(event, 'Pathological process - the disease mechanism')"
+                         onmouseout="hideTooltip()">
+                        <div class="node-id">370135005</div>
+                        <div class="node-term">Pathological process</div>
+                    </div>
+                    
+                    <!-- Pathological Process Value -->
+                    <div class="sct-node sct-primitive-concept" 
+                         style="left: 550px; top: 80px;"
+                         data-concept-id="57182000"
+                         onclick="navigateToConcept('57182000')"
+                         onmouseover="showTooltip(event, 'Necrosis - tissue death process')"
+                         onmouseout="hideTooltip()">
+                        <div class="node-id">57182000</div>
+                        <div class="node-term">Necrosis</div>
+                        <button class="collapse-control" onclick="toggleCollapse(this)">−</button>
+                    </div>
+                </div>
+
+                <!-- Tooltip -->
+                <div class="tooltip" id="tooltip"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentZoom = 1;
+        let detailLevel = 'standard'; // minimal, standard, detailed
+
+        function zoomIn() {
+            currentZoom = Math.min(currentZoom * 1.2, 3);
+            updateZoom();
+        }
+
+        function zoomOut() {
+            currentZoom = Math.max(currentZoom / 1.2, 0.3);
+            updateZoom();
+        }
+
+        function updateZoom() {
+            const canvas = document.getElementById('canvas');
+            const viewport = document.getElementById('viewport');
+            
+            canvas.style.transform = `scale(${currentZoom})`;
+            canvas.style.transformOrigin = 'top left';
+            
+            // Update scrollable area
+            const newWidth = 1200 * currentZoom;
+            const newHeight = 800 * currentZoom;
+            canvas.style.width = newWidth + 'px';
+            canvas.style.height = newHeight + 'px';
+            
+            document.getElementById('zoom-level').textContent = Math.round(currentZoom * 100) + '%';
+        }
+
+        function fitToScreen() {
+            const viewport = document.getElementById('viewport');
+            const canvas = document.getElementById('canvas');
+            
+            const viewportWidth = viewport.clientWidth;
+            const viewportHeight = viewport.clientHeight;
+            
+            const scaleX = viewportWidth / 1200;
+            const scaleY = viewportHeight / 800;
+            
+            currentZoom = Math.min(scaleX, scaleY) * 0.9; // 90% to add some padding
+            updateZoom();
+            
+            // Center the diagram
+            viewport.scrollLeft = 0;
+            viewport.scrollTop = 0;
+        }
+
+        function toggleDetail() {
+            const levels = ['minimal', 'standard', 'detailed'];
+            const currentIndex = levels.indexOf(detailLevel);
+            detailLevel = levels[(currentIndex + 1) % levels.length];
+            
+            // Simulate detail level changes
+            const attributeGroup = document.querySelector('.attribute-group');
+            const nodes = document.querySelectorAll('.sct-node');
+            
+            switch(detailLevel) {
+                case 'minimal':
+                    attributeGroup.style.opacity = '0.3';
+                    break;
+                case 'standard':
+                    attributeGroup.style.opacity = '1';
+                    break;
+                case 'detailed':
+                    attributeGroup.style.opacity = '1';
+                    // Could add more detail here
+                    break;
+            }
+            
+            console.log('Detail level:', detailLevel);
+        }
+
+        function navigateToConcept(conceptId) {
+            console.log('Navigating to concept:', conceptId);
+            
+            // Simulate navigation by highlighting the clicked node
+            const allNodes = document.querySelectorAll('.sct-node');
+            allNodes.forEach(node => node.classList.remove('node-highlight'));
+            
+            const clickedNode = document.querySelector(`[data-concept-id="${conceptId}"]`);
+            if (clickedNode) {
+                clickedNode.classList.add('node-highlight');
+            }
+            
+            // In a real implementation, this would trigger navigation
+            alert(`Navigating to concept: ${conceptId}`);
+        }
+
+        function toggleCollapse(button) {
+            const node = button.closest('.sct-node');
+            const isCollapsed = node.classList.contains('collapsed');
+            
+            if (isCollapsed) {
+                node.classList.remove('collapsed');
+                button.textContent = '−';
+            } else {
+                node.classList.add('collapsed');
+                button.textContent = '+';
+            }
+        }
+
+        function showTooltip(event, text) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.textContent = text;
+            tooltip.style.left = (event.pageX + 10) + 'px';
+            tooltip.style.top = (event.pageY - 30) + 'px';
+            tooltip.classList.add('show');
+        }
+
+        function hideTooltip() {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.classList.remove('show');
+        }
+
+        function exportSVG() {
+            // Create a complete SVG representation
+            const svg = document.createElement('svg');
+            svg.setAttribute('width', '1200');
+            svg.setAttribute('height', '800');
+            svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            
+            // Add the existing SVG content
+            const existingSvg = document.querySelector('.connections-layer');
+            svg.innerHTML = existingSvg.innerHTML;
+            
+            // Convert nodes to SVG elements (simplified example)
+            const nodes = document.querySelectorAll('.sct-node');
+            nodes.forEach(node => {
+                const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                
+                const style = window.getComputedStyle(node);
+                const left = parseInt(node.style.left);
+                const top = parseInt(node.style.top);
+                
+                rect.setAttribute('x', left);
+                rect.setAttribute('y', top);
+                rect.setAttribute('width', '120');
+                rect.setAttribute('height', '50');
+                rect.setAttribute('fill', style.backgroundColor);
+                rect.setAttribute('stroke', style.borderColor);
+                rect.setAttribute('stroke-width', '2');
+                
+                text.setAttribute('x', left + 60);
+                text.setAttribute('y', top + 30);
+                text.setAttribute('text-anchor', 'middle');
+                text.textContent = node.querySelector('.node-term').textContent;
+                
+                svg.appendChild(rect);
+                svg.appendChild(text);
+            });
+            
+            const svgString = new XMLSerializer().serializeToString(svg);
+            const blob = new Blob([svgString], { type: 'image/svg+xml' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'snomed-diagram.svg';
+            a.click();
+            
+            URL.revokeObjectURL(url);
+        }
+
+        function exportPNG() {
+            // This would require html2canvas or similar library in a real implementation
+            alert('PNG export would be implemented using html2canvas or similar library');
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            fitToScreen();
+        });
+
+        // Handle viewport panning
+        let isPanning = false;
+        let startX = 0;
+        let startY = 0;
+        let scrollLeft = 0;
+        let scrollTop = 0;
+
+        const viewport = document.getElementById('viewport');
+
+        viewport.addEventListener('mousedown', function(e) {
+            if (e.target === viewport || e.target === document.getElementById('canvas')) {
+                isPanning = true;
+                startX = e.pageX - viewport.offsetLeft;
+                startY = e.pageY - viewport.offsetTop;
+                scrollLeft = viewport.scrollLeft;
+                scrollTop = viewport.scrollTop;
+                viewport.style.cursor = 'grabbing';
+            }
+        });
+
+        viewport.addEventListener('mouseleave', function() {
+            isPanning = false;
+            viewport.style.cursor = 'grab';
+        });
+
+        viewport.addEventListener('mouseup', function() {
+            isPanning = false;
+            viewport.style.cursor = 'grab';
+        });
+
+        viewport.addEventListener('mousemove', function(e) {
+            if (!isPanning) return;
+            e.preventDefault();
+            
+            const x = e.pageX - viewport.offsetLeft;
+            const y = e.pageY - viewport.offsetTop;
+            const walkX = (x - startX) * 2;
+            const walkY = (y - startY) * 2;
+            
+            viewport.scrollLeft = scrollLeft - walkX;
+            viewport.scrollTop = scrollTop - walkY;
+        });
+    </script>
+</body>
+</html>
